@@ -19,18 +19,23 @@ contract.
 - **Pinned to echo-server** — no Element-hosted services: no telemetry, no
   auto-update, no integrations, guests disabled; registration uses the native
   `m.login.registration_token` UIAA field.
+- **Echo Call (LiveKit)** — the bundled element-call client is rewired at pack
+  time (`scripts/echo-livekit-patch.ts`) to the Echo backend: SFU tokens minted
+  from `/_matrix/client/unstable/org.echoserver.livekit/token`, transport pinned
+  to `wss://echo-6n67ludd.livekit.cloud`, and media E2EE forced on with 32-byte
+  room keys (details in the LiveKit section of `ECHO_DESKTOP.md`).
 - **Desktop-op shortcuts** (in `src/echo-shortcuts.ts`):
 
-  | Shortcut | Action |
-  | :--- | :--- |
-  | Ctrl+Shift+B | Hide/show the window (OS-wide) — restore never comes back maximized |
-  | Ctrl+T / Ctrl+U | Whole-window opacity −/+10% per press (floor 0%) |
-  | Ctrl+Alt+M | Click-through ghost mode (OS-wide): mouse passes through, keyboard focus dropped, all other Echo shortcuts inert |
-  | Ctrl+Arrows | Move the window — hold to keep stepping (20 px/step), release to stop |
-  | Ctrl+Q | Quit the app |
+    | Shortcut        | Action                                                                                                           |
+    | :-------------- | :--------------------------------------------------------------------------------------------------------------- |
+    | Ctrl+Shift+B    | Hide/show the window (OS-wide) — restore never comes back maximized                                              |
+    | Ctrl+T / Ctrl+U | Whole-window opacity −/+10% per press (floor 0%)                                                                 |
+    | Ctrl+Alt+M      | Click-through ghost mode (OS-wide): mouse passes through, keyboard focus dropped, all other Echo shortcuts inert |
+    | Ctrl+Arrows     | Move the window — hold to keep stepping (20 px/step), release to stop                                            |
+    | Ctrl+Q          | Quit the app                                                                                                     |
 
-  The window floats **always-on-top permanently** and **launches as a 40%
-  ghost** (click-through, unfocused) until Ctrl+Alt+M makes it interactive.
+    The window floats **always-on-top permanently** and **launches as a 40%
+    ghost** (click-through, unfocused) until Ctrl+Alt+M makes it interactive.
 
 ## Building
 
