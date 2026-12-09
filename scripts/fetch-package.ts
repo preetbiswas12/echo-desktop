@@ -10,6 +10,7 @@ import { promises as stream } from "node:stream";
 import riotDesktopPackageJson from "../package.json";
 import { setPackageVersion } from "./set-version.js";
 import { patchEchoBranding } from "./echo-brand-patch.js";
+import { patchEchoLiveKit } from "./echo-livekit-patch.js";
 
 const PUB_KEY_URL = "https://packages.riot.im/element-release-key.asc";
 const PACKAGE_URL_PREFIX = "https://github.com/element-hq/element-web/releases/download/";
@@ -236,6 +237,11 @@ async function main(): Promise<number | undefined> {
     // Echo rebrand of the webapp: user-visible strings, HTML shell, manifest and
     // icons. Runs on every fetch so the patch survives bundle re-extractions.
     await patchEchoBranding(expectedDeployDir);
+
+    // Echo LiveKit: point the bundle's LiveKit token mint at the Echo server,
+    // pin the LiveKit transport URL and force media E2EE. Runs on every fetch
+    // so the integration survives bundle re-extractions.
+    await patchEchoLiveKit(expectedDeployDir);
 
     console.log("Pack " + expectedDeployDir + " -> " + ASAR_PATH);
     await asar.createPackage(expectedDeployDir, ASAR_PATH);
