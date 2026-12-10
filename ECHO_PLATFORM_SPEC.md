@@ -39,49 +39,49 @@ KV storage backend, deployed via Docker on Render.
 
 ### 2.1 Capabilities (as advertised by `GET /_matrix/client/versions`)
 
-| Capability | State |
-| :--- | :--- |
-| Matrix spec versions | `v1.1` … `v1.12` (authenticated media via v1.11, MSC3916 `stable`) |
-| Cross-signing E2EE | ✅ `org.matrix.e2e_cross_signing` |
-| Key backup (`/room_keys/*`) | ✅ implemented (`conduit/src/api/client_server/backup.rs`) |
-| Sliding sync | ✅ **native simplified** `org.matrix.simplified_msc3575` (no external sync proxy needed) |
-| Password login | ✅ `m.login.password` (+ appservice flow) — **no SSO / no OIDC** |
-| Registration | ✅ password + **`m.login.registration_token` UIAA stage** (mandatory) |
-| MSC2965 OIDC auth metadata (`/_matrix/client/unstable/org.matrix.msc2965/auth_metadata`) | ❌ 404 — clients must fall back to password UI |
-| `GET /.well-known/matrix/client` | ✅ served (returns this server as `m.homeserver.base_url`) |
-| `GET /.well-known/element/element.json` | ❌ 404 — optional, clients must not hard-fail |
-| `GET /_matrix/client/v3/register` | ❌ 405 — registration is POST-only |
-| Rate limiting | ✅ client rate limits raised to *effectively unlimited* (implement M_LIMITED handling anyway) |
+| Capability                                                                               | State                                                                                         |
+| :--------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| Matrix spec versions                                                                     | `v1.1` … `v1.12` (authenticated media via v1.11, MSC3916 `stable`)                            |
+| Cross-signing E2EE                                                                       | ✅ `org.matrix.e2e_cross_signing`                                                             |
+| Key backup (`/room_keys/*`)                                                              | ✅ implemented (`conduit/src/api/client_server/backup.rs`)                                    |
+| Sliding sync                                                                             | ✅ **native simplified** `org.matrix.simplified_msc3575` (no external sync proxy needed)      |
+| Password login                                                                           | ✅ `m.login.password` (+ appservice flow) — **no SSO / no OIDC**                              |
+| Registration                                                                             | ✅ password + **`m.login.registration_token` UIAA stage** (mandatory)                         |
+| MSC2965 OIDC auth metadata (`/_matrix/client/unstable/org.matrix.msc2965/auth_metadata`) | ❌ 404 — clients must fall back to password UI                                                |
+| `GET /.well-known/matrix/client`                                                         | ✅ served (returns this server as `m.homeserver.base_url`)                                    |
+| `GET /.well-known/element/element.json`                                                  | ❌ 404 — optional, clients must not hard-fail                                                 |
+| `GET /_matrix/client/v3/register`                                                        | ❌ 405 — registration is POST-only                                                            |
+| Rate limiting                                                                            | ✅ client rate limits raised to _effectively unlimited_ (implement M_LIMITED handling anyway) |
 
 ### 2.2 Auth & registration contract
 
 1. **Registration** (the only way in — every account needs the registration code):
 
-   ```
-   POST /_matrix/client/v3/register
-   {
-     "username": "<localpart>",              // lowercased, strict-validated
-     "password": "<password>",
-     "initial_device_display_name": "<Echo Android|Echo Desktop|Echo Web|Echo iOS>",
-     "auth": { "type": "m.login.registration_token", "token": "<REGISTRATION CODE>" }
-   }
-   → 200 { "user_id", "access_token", "device_id" }
-   ```
+    ```
+    POST /_matrix/client/v3/register
+    {
+      "username": "<localpart>",              // lowercased, strict-validated
+      "password": "<password>",
+      "initial_device_display_name": "<Echo Android|Echo Desktop|Echo Web|Echo iOS>",
+      "auth": { "type": "m.login.registration_token", "token": "<REGISTRATION CODE>" }
+    }
+    → 200 { "user_id", "access_token", "device_id" }
+    ```
 
-   - A single POST **with `auth` inline** is accepted by echo-server (this is what
-     Echo Android does). Spec-compliant clients may instead do the UIAA dance:
-     first POST without `auth` → `401 { flows: [{stages:["m.login.registration_token"]}], session }`
-     → re-POST with `auth` (+ `session`).
-   - `registration_token` is set via the `CONDUIT_REGISTRATION_TOKEN` env var on
-     Render. Rotating it: change the env var, restart the service. Empty values are
-     rejected at startup.
-   - **First registered real user is auto-granted server admin** (server-side logic
-     in `register_route`). The `@conduit` bot user owns the admin room.
-   - Usernames: lowercased client-side, validated with Matrix strict rules,
-     duplicates return `M_USER_IN_USE`.
+    - A single POST **with `auth` inline** is accepted by echo-server (this is what
+      Echo Android does). Spec-compliant clients may instead do the UIAA dance:
+      first POST without `auth` → `401 { flows: [{stages:["m.login.registration_token"]}], session }`
+      → re-POST with `auth` (+ `session`).
+    - `registration_token` is set via the `CONDUIT_REGISTRATION_TOKEN` env var on
+      Render. Rotating it: change the env var, restart the service. Empty values are
+      rejected at startup.
+    - **First registered real user is auto-granted server admin** (server-side logic
+      in `register_route`). The `@conduit` bot user owns the admin room.
+    - Usernames: lowercased client-side, validated with Matrix strict rules,
+      duplicates return `M_USER_IN_USE`.
 
 2. **Login:** `m.login.password` only (no SSO, no OIDC, no QR-login against this
-   server — the client still supports QR login for *other* servers).
+   server — the client still supports QR login for _other_ servers).
 
 3. **Device display names:** Echo Android uses `"Echo Android"`. Use
    `Echo <Platform>` on every new client so sessions are identifiable in room
@@ -95,29 +95,29 @@ KV storage backend, deployed via Docker on Render.
   (thumbnail / local / remote scopes, created/accessed-based expiry, and a global
   space cap) — see `MediaRetentionConfig` in `conduit-config/src/lib.rs`.
 - **Client implications (all platforms):**
-  - Old conversations show redacted events; treat this as normal.
-  - Old media returns `M_NOT_FOUND` — show a "media no longer available" state.
-  - Local caches/stores must be fully self-sufficient; never assume the server
-    keeps history or files indefinitely.
+    - Old conversations show redacted events; treat this as normal.
+    - Old media returns `M_NOT_FOUND` — show a "media no longer available" state.
+    - Local caches/stores must be fully self-sufficient; never assume the server
+      keeps history or files indefinitely.
 
 ### 2.4 Push architecture
 
 - **No FCM.** The Firebase plugin is removed from the client and there is no
   sygnal gateway for `com.echo`.
 - Push works through **UnifiedPush with ntfy topics on `https://ntfy.sh`**:
-  1. Client registers an HTTP pusher: `PUT /pushers/set` with
-     `app_id = "com.echo.<variant>"`, `pushkey = https://ntfy.sh/<topic>`
-     (the endpoint URL itself acts as the gateway), standard `data`.
-  2. The server POSTs push-gateway notifications (`/send_event_notification`
-     format) to the pushkey URL.
-  3. The client-side distributor subscribes to the topic and delivers the bytes
-     to the app, which then syncs (`FetchPushForegroundService`:
-     *"Syncing notifications…"* short service, 3-minute wake-lock window).
-  4. Echo Android additionally keeps a **WebSocket subscription**
-     (`wss://ntfy.sh/<topic>/ws`, ntfy JSON stream) inside a permanent foreground
-     service — *"App is Running"* (`NtfyPushService`) — so pushes arrive without
-     Google infrastructure. Other platforms should mirror this pattern (or ship
-     the ntfy app as an external distributor on Android).
+    1. Client registers an HTTP pusher: `PUT /pushers/set` with
+       `app_id = "com.echo.<variant>"`, `pushkey = https://ntfy.sh/<topic>`
+       (the endpoint URL itself acts as the gateway), standard `data`.
+    2. The server POSTs push-gateway notifications (`/send_event_notification`
+       format) to the pushkey URL.
+    3. The client-side distributor subscribes to the topic and delivers the bytes
+       to the app, which then syncs (`FetchPushForegroundService`:
+       _"Syncing notifications…"_ short service, 3-minute wake-lock window).
+    4. Echo Android additionally keeps a **WebSocket subscription**
+       (`wss://ntfy.sh/<topic>/ws`, ntfy JSON stream) inside a permanent foreground
+       service — _"App is Running"_ (`NtfyPushService`) — so pushes arrive without
+       Google infrastructure. Other platforms should mirror this pattern (or ship
+       the ntfy app as an external distributor on Android).
 
 ### 2.5 Deployment facts
 
@@ -150,16 +150,16 @@ before promising reliable calls on restrictive NATs.
 Fork of **Element X Android**, rebranded to **Echo**. All `io.element.android.*`
 namespaces were migrated to `com.echo.*`.
 
-| Property | Value |
-| :--- | :--- |
-| Application ID | `com.echo` (debug: `.debug`, nightly: `.nightly`) |
-| Display name | `Echo` (`Echo dbg`, `Echo nightly` in other build types) |
-| versionName / versionCode | `1.0.0` / base `20261001`, CalVer-like scheme in `plugins/src/main/kotlin/Versions.kt`; per-ABI builds append `×10 + abiCode` (current artifacts report `202610010`) |
-| minSdk / target / compile | 24 / 37 / 37 |
-| Build flavor used for releases | `generic` (`assembleGenericRelease`) |
-| Architecture | Appyx (navigation) + Molecule (presenters) + Metro (DI) + matrix-rust-sdk |
-| Modules | `features/<name>/{api,impl,test}`, `libraries/<name>`, `appconfig`, `appicon/{element,enterprise}` |
-| Analytics/telemetry | **disabled** (no PostHog/Sentry keys configured) |
+| Property                       | Value                                                                                                                                                                |
+| :----------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application ID                 | `com.echo` (debug: `.debug`, nightly: `.nightly`)                                                                                                                    |
+| Display name                   | `Echo` (`Echo dbg`, `Echo nightly` in other build types)                                                                                                             |
+| versionName / versionCode      | `1.0.0` / base `20261001`, CalVer-like scheme in `plugins/src/main/kotlin/Versions.kt`; per-ABI builds append `×10 + abiCode` (current artifacts report `202610010`) |
+| minSdk / target / compile      | 24 / 37 / 37                                                                                                                                                         |
+| Build flavor used for releases | `generic` (`assembleGenericRelease`)                                                                                                                                 |
+| Architecture                   | Appyx (navigation) + Molecule (presenters) + Metro (DI) + matrix-rust-sdk                                                                                            |
+| Modules                        | `features/<name>/{api,impl,test}`, `libraries/<name>`, `appconfig`, `appicon/{element,enterprise}`                                                                   |
+| Analytics/telemetry            | **disabled** (no PostHog/Sentry keys configured)                                                                                                                     |
 
 ### 3.1 Client-side deviations from upstream (fundamentals)
 
@@ -199,11 +199,11 @@ Source of truth: `public/echo_app_logo.png` — 395×389 RGBA. Structure: an opa
 **white square with curved corners** carrying a **navy "E" mark** with a **white
 4-pointed spark** inside; only the corners are transparent.
 
-| Token | Value |
-| :--- | :--- |
+| Token            | Value                                        |
+| :--------------- | :------------------------------------------- |
 | Echo Navy (mark) | `#071A6E` (measured dominant `(7, 26, 110)`) |
-| Echo White | `#FFFFFF` |
-| Spark | white, cut *out* of glyph derivatives |
+| Echo White       | `#FFFFFF`                                    |
+| Spark            | white, cut _out_ of glyph derivatives        |
 
 Derivation rules (use the same on all platforms):
 
@@ -255,27 +255,27 @@ Derivation rules (use the same on all platforms):
 
 ## 6. Where things live (reference map)
 
-| What | Path |
-| :--- | :--- |
-| Brand logo source | `public/echo_app_logo.png` |
-| Adaptive launcher icon XML | `appicon/element/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` |
-| Launcher foreground/monochrome layers | `appicon/element/src/main/res/mipmap-xxxhdpi/ic_launcher_{foreground,monochrome}.png` |
-| Adaptive background colour | `appicon/element/src/main/res/values/echo_app_icon.xml` (`echo_app_icon_background`) |
-| Legacy launcher PNGs | `appicon/element/src/main/res/mipmap-{mdpi…xxxhdpi}/ic_launcher.png` |
-| Shared notification small icon | `libraries/designsystem/src/main/res/drawable-{mdpi…xxxhdpi}/ic_notification.png` |
-| Distributor notification icon | `libraries/pushproviders/unifiedpush/src/main/res/drawable-{mdpi…xxxhdpi}/ic_echo_push_notification.png` |
-| Embedded ntfy distributor | `libraries/pushproviders/unifiedpush/.../distributor/{NtfyPushService,NtfyDistributorReceiver,DistributorConfig}.kt` |
-| Push fetch foreground service | `libraries/push/impl/.../push/FetchPushForegroundService.kt` |
-| Account creation (registration code) | `features/login/impl/.../screens/createaccount/CreateAccount{Presenter,View}.kt` |
-| Registration HTTP call | `libraries/matrix/impl/.../auth/RustMatrixAuthenticationService.kt` (`createAccount`) |
-| App identity / push flags | `plugins/src/main/kotlin/config/BuildTimeConfig.kt` |
-| Version scheme | `plugins/src/main/kotlin/Versions.kt` |
-| Release pipeline | `.github/workflows/release.yml` |
-| Server: registration | `echo-server/conduit/src/api/client_server/account.rs` (`register_route`) |
-| Server: key backup | `echo-server/conduit/src/api/client_server/backup.rs` |
-| Server: media retention | `echo-server/conduit/src/database/key_value/media.rs` |
-| Server: message retention | `echo-server/conduit/src/service/rooms/timeline/mod.rs` (`start_message_retention_checker`) |
-| Server: push delivery | `echo-server/conduit/src/service/pusher/mod.rs` |
+| What                                  | Path                                                                                                                 |
+| :------------------------------------ | :------------------------------------------------------------------------------------------------------------------- |
+| Brand logo source                     | `public/echo_app_logo.png`                                                                                           |
+| Adaptive launcher icon XML            | `appicon/element/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`                                                     |
+| Launcher foreground/monochrome layers | `appicon/element/src/main/res/mipmap-xxxhdpi/ic_launcher_{foreground,monochrome}.png`                                |
+| Adaptive background colour            | `appicon/element/src/main/res/values/echo_app_icon.xml` (`echo_app_icon_background`)                                 |
+| Legacy launcher PNGs                  | `appicon/element/src/main/res/mipmap-{mdpi…xxxhdpi}/ic_launcher.png`                                                 |
+| Shared notification small icon        | `libraries/designsystem/src/main/res/drawable-{mdpi…xxxhdpi}/ic_notification.png`                                    |
+| Distributor notification icon         | `libraries/pushproviders/unifiedpush/src/main/res/drawable-{mdpi…xxxhdpi}/ic_echo_push_notification.png`             |
+| Embedded ntfy distributor             | `libraries/pushproviders/unifiedpush/.../distributor/{NtfyPushService,NtfyDistributorReceiver,DistributorConfig}.kt` |
+| Push fetch foreground service         | `libraries/push/impl/.../push/FetchPushForegroundService.kt`                                                         |
+| Account creation (registration code)  | `features/login/impl/.../screens/createaccount/CreateAccount{Presenter,View}.kt`                                     |
+| Registration HTTP call                | `libraries/matrix/impl/.../auth/RustMatrixAuthenticationService.kt` (`createAccount`)                                |
+| App identity / push flags             | `plugins/src/main/kotlin/config/BuildTimeConfig.kt`                                                                  |
+| Version scheme                        | `plugins/src/main/kotlin/Versions.kt`                                                                                |
+| Release pipeline                      | `.github/workflows/release.yml`                                                                                      |
+| Server: registration                  | `echo-server/conduit/src/api/client_server/account.rs` (`register_route`)                                            |
+| Server: key backup                    | `echo-server/conduit/src/api/client_server/backup.rs`                                                                |
+| Server: media retention               | `echo-server/conduit/src/database/key_value/media.rs`                                                                |
+| Server: message retention             | `echo-server/conduit/src/service/rooms/timeline/mod.rs` (`start_message_retention_checker`)                          |
+| Server: push delivery                 | `echo-server/conduit/src/service/pusher/mod.rs`                                                                      |
 
 ---
 
@@ -283,36 +283,36 @@ Derivation rules (use the same on all platforms):
 
 ### Echo Android client
 
-| Commit | Change |
-| :--- | :--- |
-| `c84a56c2` / `ad063dcb` | ktlintFormat sweeps after the rebrand |
-| `582ea791` | Remove unused google-services plugin, fix fork CI jobs |
-| `cae59315` | Login tests switched to the Echo default homeserver |
-| `ec786571` | Echo background image |
-| `ea891a93` | Konsist/detekt/lint adjustments for the rebrand |
-| `7bb75fc9` | Skip Paparazzi screenshot tests in the Test workflow |
-| `89029b9c` | ntfy distributor: `runCatchingExceptions` |
-| `5494ff25` | **Restore password-based account creation** (CreateAccount screen + registration code) |
-| `8deadc6c` | Rename the push distributor foreground notification ("App is Running") |
-| `1e3f7d55` | Use `echo_app_logo.png` as the launcher icon; rename the app to Echo in docs |
-| `a6f27b8e` | Remove 19 upstream-only CI workflows; Echo docs |
-| `89630fb7` / `543522c8` | Adaptive icon + manifest roundIcon + IconPreview fixes |
-| `afaa4c23` / `cf0e9554` | Push notification icon → white logo PNG (duplicate resource resolved) |
-| `fb6f5037` | Proper adaptive icon layers (white bg colour + safe-zone foreground + monochrome), legacy icons, density-bucketed push glyph |
-| `f54bc2ff` | Shared `ic_notification` (all message notifications, calls, fetch service) → Echo glyph |
+| Commit                  | Change                                                                                                                       |
+| :---------------------- | :--------------------------------------------------------------------------------------------------------------------------- |
+| `c84a56c2` / `ad063dcb` | ktlintFormat sweeps after the rebrand                                                                                        |
+| `582ea791`              | Remove unused google-services plugin, fix fork CI jobs                                                                       |
+| `cae59315`              | Login tests switched to the Echo default homeserver                                                                          |
+| `ec786571`              | Echo background image                                                                                                        |
+| `ea891a93`              | Konsist/detekt/lint adjustments for the rebrand                                                                              |
+| `7bb75fc9`              | Skip Paparazzi screenshot tests in the Test workflow                                                                         |
+| `89029b9c`              | ntfy distributor: `runCatchingExceptions`                                                                                    |
+| `5494ff25`              | **Restore password-based account creation** (CreateAccount screen + registration code)                                       |
+| `8deadc6c`              | Rename the push distributor foreground notification ("App is Running")                                                       |
+| `1e3f7d55`              | Use `echo_app_logo.png` as the launcher icon; rename the app to Echo in docs                                                 |
+| `a6f27b8e`              | Remove 19 upstream-only CI workflows; Echo docs                                                                              |
+| `89630fb7` / `543522c8` | Adaptive icon + manifest roundIcon + IconPreview fixes                                                                       |
+| `afaa4c23` / `cf0e9554` | Push notification icon → white logo PNG (duplicate resource resolved)                                                        |
+| `fb6f5037`              | Proper adaptive icon layers (white bg colour + safe-zone foreground + monochrome), legacy icons, density-bucketed push glyph |
+| `f54bc2ff`              | Shared `ic_notification` (all message notifications, calls, fetch service) → Echo glyph                                      |
 
 ### echo-server
 
-| Commit | Change |
-| :--- | :--- |
-| `1c161a2` | Rate-limit config fix for fork schema; cfg fallback for backend features |
-| `cb3b95c` | Chunked, encrypted Turso media backend |
-| `63e008e` | Client rate limits → effectively unlimited |
-| `0d1ef67` | **60-day message and media retention** |
-| `20a84bc` | Device-token handling hardened against inconsistent DB state |
-| `eb3a370` / `de89fdd` / `5115838` | Turso write retry / lock scoping / CAS back-off |
-| `59ece37` / `e054c28` | Shared DB handle + sync watchers; warm connection pool |
-| `8a972e3` | Gitignore local AI session logs (`.opencode/`) |
+| Commit                            | Change                                                                   |
+| :-------------------------------- | :----------------------------------------------------------------------- |
+| `1c161a2`                         | Rate-limit config fix for fork schema; cfg fallback for backend features |
+| `cb3b95c`                         | Chunked, encrypted Turso media backend                                   |
+| `63e008e`                         | Client rate limits → effectively unlimited                               |
+| `0d1ef67`                         | **60-day message and media retention**                                   |
+| `20a84bc`                         | Device-token handling hardened against inconsistent DB state             |
+| `eb3a370` / `de89fdd` / `5115838` | Turso write retry / lock scoping / CAS back-off                          |
+| `59ece37` / `e054c28`             | Shared DB handle + sync watchers; warm connection pool                   |
+| `8a972e3`                         | Gitignore local AI session logs (`.opencode/`)                           |
 
 ---
 

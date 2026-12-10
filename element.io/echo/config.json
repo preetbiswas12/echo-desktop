@@ -10,7 +10,8 @@
     "branding": {
         "auth_header_logo_url": "img/echo-logo.png",
         "welcome_background_url": "img/echo-bg.jpg",
-        "logo_link_url": ""
+        "logo_link_url": "",
+        "auth_footer_links": []
     },
     "room_directory": {
         "servers": ["echo-server-a4ae.onrender.com"]
@@ -30,6 +31,7 @@
         "feature_element_call_video_rooms": true
     },
     "element_call": {
-        "url": "https://call.element.io"
+        "url": "https://call.element.io",
+        "brand": "Echo Call"
     }
 }

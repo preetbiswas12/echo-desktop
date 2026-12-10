@@ -24,10 +24,8 @@ const ECHO_SERVER = "echo-server-a4ae.onrender.com";
  * a blind swap.
  */
 const EN_STRING_MAP: Record<string, string> = {
-    "auth/autodiscovery_invalid_hs":
-        "Homeserver URL does not appear to be a valid Echo homeserver",
-    "auth/incorrect_credentials_detail":
-        `Please note you are logging into the %(hs)s server, not ${ECHO_SERVER}.`,
+    "auth/autodiscovery_invalid_hs": "Homeserver URL does not appear to be a valid Echo homeserver",
+    "auth/incorrect_credentials_detail": `Please note you are logging into the %(hs)s server, not ${ECHO_SERVER}.`,
     "auth/reset_password_email_not_associated":
         "Your email address does not appear to be associated with an Echo ID on this account provider.",
     "auth/server_picker_description":
@@ -36,8 +34,7 @@ const EN_STRING_MAP: Record<string, string> = {
         "Use your preferred account provider if you have one, or host your own Echo homeserver.",
     "auth/server_picker_matrix.org":
         "Your Echo homeserver is a private account provider — a registration code is required to create an account.",
-    "bug_reporting/matrix_security_issue":
-        "To report a security issue, please contact your Echo server administrator.",
+    "bug_reporting/matrix_security_issue": "To report a security issue, please contact your Echo server administrator.",
     "common/matrix": "Echo",
     "invite/unable_find_profiles_description_default":
         "Unable to find profiles for the Echo IDs listed below - would you like to invite them anyway?",
@@ -83,11 +80,34 @@ function swapMatrixWord(value: string): string {
         out = out.split(g).join(`%%ECHO_GUARD_${i}%%`);
     });
     out = out.replace(/[Mm]atrix/g, (m) => (m === "Matrix" ? "Echo" : "echo"));
+    // "Element" (the product name) → "Echo". Inflected brand forms are swapped
+    // as whole tokens first — a prefix-only swap would mangle them ("Elementu"
+    // → "Echou"). Then any standalone "Element" bounded by non-identifier
+    // characters is swapped; the preceding-character rule keeps identifiers such
+    // as `initializeElementCall` intact, and `welcome/title_element` ("Be in
+    // your element", an idiom) is skipped by the caller.
+    for (const [from, to] of Object.entries(ELEMENT_TOKEN_MAP)) {
+        out = out.split(from).join(to);
+    }
+    out = out.replace(/(?<![\w$])Element(?![\w$])/g, "Echo");
     guards.forEach((g, i) => {
         out = out.split(`%%ECHO_GUARD_${i}%%`).join(g);
     });
     return out;
 }
+
+/**
+ * Inflected forms of the untranslated product name in other languages, where a
+ * bare prefix swap would leave a mangled word. Each appears as a possessive or
+ * case suffix glued onto "Element" in that locale's copy.
+ */
+const ELEMENT_TOKEN_MAP: Record<string, string> = {
+    Elementu: "Echo", // Serbian/Croatian: "u Elementu sadrži..."
+    Elemento: "Echo", // Esperanto-style: "Via Elemento estas..."
+    Elementiniz: "Echo", // Turkish: "Elementiniz yanlış..."
+    Elementisi: "Echo", // Estonian: "Elementisi asetused..."
+    Elementkonfiguration: "Echo", // Swedish compound: "Din Elementkonfiguration..."
+};
 
 type Json = string | Json[] | { [k: string]: Json } | boolean | number | null;
 
@@ -121,6 +141,10 @@ function walkStrings(node: Json, prefix: string, isEn: boolean, changed: { n: nu
                 let newValue = value;
                 if (isEn && EN_STRING_MAP[childPath] !== undefined) {
                     newValue = EN_STRING_MAP[childPath];
+                } else if (key === "title_element") {
+                    // welcome/title_element is the idiom "Be in your element",
+                    // not the product name — never swap it.
+                    newValue = value;
                 } else {
                     newValue = swapMatrixWord(value);
                 }
@@ -159,10 +183,7 @@ function patchHtml(deployDir: string): void {
         ["<title>Element</title>", "<title>Echo</title>"],
         ['content="Element"', 'content="Echo"'],
         ["Sorry, Element requires JavaScript", "Sorry, Echo requires JavaScript"],
-        [
-            "https://app.element.io/themes/element/img/logos/opengraph.png",
-            "themes/element/img/logos/opengraph.png",
-        ],
+        ["https://app.element.io/themes/element/img/logos/opengraph.png", "themes/element/img/logos/opengraph.png"],
     ];
     let n = 0;
     for (const [from, to] of replacements) {
@@ -249,10 +270,140 @@ function patchIcons(deployDir: string): void {
     }
 }
 
+/** Sample config shipped in the bundle: rebrand its display-name fields. */
+function patchSampleConfig(deployDir: string): void {
+    const samplePath = path.join(deployDir, "config.sample.json");
+    if (!fs.existsSync(samplePath)) return;
+    let src = fs.readFileSync(samplePath, "utf8");
+    const before = src;
+    src = src.split('"brand": "Element Call"').join('"brand": "Echo Call"');
+    src = src.split('"brand": "Element"').join('"brand": "Echo"');
+    if (src !== before) {
+        fs.writeFileSync(samplePath, src);
+        console.log("echo-brand: config.sample.json — brand fields updated");
+    }
+}
+
+/**
+ * Bundle-level branding. The webapp ships three kinds of "Element" text:
+ *
+ *  1. "Element Call" — the call product's name, in every locale's embedded
+ *     element-call i18n, component strings, log lines and comments. A raw
+ *     substring swap is safe: identifiers never contain a space, and the SPDX
+ *     license headers don't contain the phrase.
+ *  2. Bare "Element" inside element-call's embedded i18n strings (those
+ *     chunks are recognised by `link_copied_toast` or `url_params` together
+ *     with `join_button` — no single key is present in every locale, e.g.
+ *     the Greek chunk lacks `link_copied_toast`) — e.g.
+ *     "To continue to Element". Swapped only inside double-quoted string
+ *     literals via patterns that cannot hit code (`instanceof Element`,
+ *     `e.Element = n`) or property keys (`"Element":`, `["Element"]`).
+ *  3. A handful of exact literals elsewhere (logo alt text, config fallbacks).
+ *     Intentionally NOT touched: `ELEMENT_BRAND` (functional constant),
+ *     mobileguide.js app names (they link to the real Element app-store
+ *     listings), and copyright/SPDX headers.
+ *
+ * Fails loudly when the expected strings disappear (upstream restructure),
+ * so a broken rebrand can never ship silently.
+ */
+function patchBundleBranding(deployDir: string): void {
+    const jsFiles: string[] = [];
+    const walk = (dir: string): void => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const p = path.join(dir, entry.name);
+            if (entry.isDirectory()) walk(p);
+            else if (entry.name.endsWith(".js")) jsFiles.push(p);
+        }
+    };
+    walk(deployDir);
+
+    // Exact literals outside the element-call i18n chunks (rule 3).
+    const exact: Array<[string, string]> = [
+        ['alt: "Element"', 'alt: "Echo"'],
+        ['? _config$brand : "Element"', '? _config$brand : "Echo"'],
+        ['defaultDeviceDisplayName: "Element login check"', 'defaultDeviceDisplayName: "Echo login check"'],
+        [
+            '"Element prefix URL does not appear to be an HTTP(S) URL"',
+            '"Echo prefix URL does not appear to be an HTTP(S) URL"',
+        ],
+        ['brand: "Element"', 'brand: "Echo"'],
+    ];
+    // Bare-brand patterns for element-call's embedded i18n (rule 2). Each is
+    // anchored so it can only match inside a string literal: a leading/trailing
+    // quote, never code. The lookahead skips property keys and index access.
+    const i18nPatterns: Array<[RegExp, string]> = [
+        [/ Element"/g, ' Echo"'], // string tail: "…to Element"
+        [/"Element /g, '"Echo '], // string head: "Element Κεντρική…"
+        [/"Element'/g, "\"Echo'"], // possessive: "Element'e devam… (keep the apostrophe!)
+        [/"Element"(?![:\]])/g, '"Echo"'], // exact value, not a key/index
+    ];
+
+    let callReplaced = 0;
+    let echoCallSeen = 0;
+    let markerSeen = false;
+    let i18nReplaced = 0;
+    let exactReplaced = 0;
+    for (const file of jsFiles) {
+        const src = fs.readFileSync(file, "utf8");
+        let out = src;
+
+        // Rule 1: product name, everywhere (raw — safe, see doc comment).
+        const hits = (out.match(/Element Call/g) ?? []).length;
+        if (hits > 0) {
+            out = out.split("Element Call").join("Echo Call");
+            callReplaced += hits;
+        } else if (out.includes("Echo Call")) {
+            echoCallSeen++;
+        }
+
+        // Rule 2: bare brand inside element-call's embedded i18n chunks only.
+        // Marker: (link_copied_toast OR url_params) AND join_button — covers
+        // every locale chunk while excluding element-web's own bundles
+        // (element-web-app.js/init.js have join_button but neither of the
+        // other two) and DOM/vendor code (6781.js etc.).
+        if ((out.includes("link_copied_toast") || out.includes("url_params")) && out.includes("join_button")) {
+            markerSeen = true;
+            for (const [re, to] of i18nPatterns) {
+                const before = out;
+                out = out.replace(re, to);
+                i18nReplaced += before.match(re)?.length ?? 0;
+            }
+        }
+        // Rule 3: exact literals anywhere in the bundles (alt text, config
+        // fallbacks). The patterns are specific enough to never match code.
+        for (const [from, to] of exact) {
+            if (out.includes(from)) {
+                exactReplaced += out.split(from).length - 1;
+                out = out.split(from).join(to);
+            }
+        }
+
+        if (out !== src) fs.writeFileSync(file, out);
+    }
+
+    if (callReplaced === 0 && echoCallSeen === 0) {
+        throw new Error(
+            "echo-brand: no bundle contains 'Element Call' — call branding drifted; update scripts/echo-brand-patch.ts",
+        );
+    }
+    if (!markerSeen) {
+        throw new Error(
+            "echo-brand: no bundle contains element-call i18n ((link_copied_toast|url_params)+join_button) — widget i18n layout changed; update scripts/echo-brand-patch.ts",
+        );
+    }
+    console.log(
+        `echo-brand: bundles — 'Element Call' x${callReplaced}` +
+            (callReplaced === 0 ? " (already patched)" : "") +
+            `, element-call i18n x${i18nReplaced}, exact literals x${exactReplaced}`,
+    );
+}
+
 export async function patchEchoBranding(deployDir: string): Promise<void> {
     patchI18n(deployDir);
     patchHtml(deployDir);
     patchManifest(deployDir);
+    patchBundleBranding(deployDir);
+    patchSampleConfig(deployDir);
     patchIcons(deployDir);
     console.log("echo-brand: done");
 }

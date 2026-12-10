@@ -33,7 +33,7 @@ Please see LICENSE files in the repository root for full details.
  * not auto-repeat the step).
  */
 
-import { app, BrowserWindow, globalShortcut, type Input } from "electron";
+import { app, globalShortcut, type BrowserWindow, type Input } from "electron";
 
 const OPACITY_STEP = 0.1;
 const MIN_OPACITY = 0;
@@ -47,11 +47,7 @@ const DEFAULT_OPACITY = 0.4;
 let opacity = DEFAULT_OPACITY;
 let clickThrough = true;
 
-function isEchoShortcut(
-    input: Input,
-    key: string,
-    opts: { shift?: boolean; alt?: boolean } = {},
-): boolean {
+function isEchoShortcut(input: Input, key: string, opts: { shift?: boolean; alt?: boolean } = {}): boolean {
     return (
         input.type === "keyDown" &&
         !input.isAutoRepeat &&
