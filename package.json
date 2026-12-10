@@ -27,6 +27,8 @@
         "i18n:diff": "cp src/i18n/strings/en_EN.json src/i18n/strings/en_EN_orig.json && pnpm i18n && matrix-compare-i18n-files src/i18n/strings/en_EN_orig.json src/i18n/strings/en_EN.json",
         "mkdirs": "mkdirp packages deploys",
         "fetch": "pnpm run mkdirs && tsx scripts/fetch-package.ts",
+        "stickers:enable": "tsx scripts/sticker-enable.ts",
+        "stickers:import": "tsx scripts/sticker-import.ts",
         "asar-webapp": "asar p webapp webapp.asar",
         "start": "pnpm run build:ts && pnpm run build:res && electron .",
         "lint": "pnpm lint:types && pnpm lint:js && pnpm lint:workflows",

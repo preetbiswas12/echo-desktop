@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Echo Stickers</title>
+        <style>
+            :root {
+                --bg: #0f1115;
+                --panel: #161a21;
+                --border: #262b36;
+                --text: #e6e8ee;
+                --muted: #8b93a7;
+                --accent: #5c8aff;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+            }
+            body {
+                background: var(--bg);
+                color: var(--text);
+                font:
+                    14px/1.4 system-ui,
+                    -apple-system,
+                    "Segoe UI",
+                    sans-serif;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+            }
+            header {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 10px 12px;
+                background: var(--panel);
+                border-bottom: 1px solid var(--border);
+            }
+            header h1 {
+                font-size: 14px;
+                margin: 0;
+                font-weight: 600;
+                flex: none;
+            }
+            header input {
+                flex: 1;
+                min-width: 0;
+                background: var(--bg);
+                border: 1px solid var(--border);
+                color: var(--text);
+                border-radius: 8px;
+                padding: 6px 10px;
+                font: inherit;
+                outline: none;
+            }
+            header input:focus {
+                border-color: var(--accent);
+            }
+            #status {
+                padding: 8px 12px;
+                color: var(--muted);
+                font-size: 12px;
+            }
+            #status:empty {
+                display: none;
+            }
+            #packs {
+                display: flex;
+                gap: 6px;
+                padding: 0 12px 8px;
+                flex-wrap: wrap;
+            }
+            .chip {
+                background: var(--panel);
+                border: 1px solid var(--border);
+                color: var(--muted);
+                border-radius: 999px;
+                padding: 4px 10px;
+                font-size: 12px;
+                cursor: pointer;
+            }
+            .chip.active {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: #fff;
+            }
+            #grid {
+                flex: 1;
+                overflow-y: auto;
+                padding: 4px 12px 12px;
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+                gap: 8px;
+                align-content: start;
+            }
+            .sticker {
+                background: var(--panel);
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                padding: 6px;
+                cursor: pointer;
+                aspect-ratio: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .sticker:hover,
+            .sticker:focus-visible {
+                border-color: var(--accent);
+                outline: none;
+            }
+            .sticker img {
+                max-width: 100%;
+                max-height: 100%;
+            }
+            #empty {
+                grid-column: 1 / -1;
+                color: var(--muted);
+                text-align: center;
+                padding: 24px 0;
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <h1>Echo Stickers</h1>
+            <input id="search" type="search" placeholder="Search stickers&hellip;" autocomplete="off" />
+        </header>
+        <div id="status"></div>
+        <div id="packs"></div>
+        <main id="grid"></main>
+        <script>
+            (function () {
+                "use strict";
+
+                // ---------------------------------------------------------------- config
+                var params = new URLSearchParams(window.location.search);
+                var token = params.get("access_token") || "";
+                var hs = params.get("homeserver") || "https://echo-server-a4ae.onrender.com";
+
+                // --------------------------------------------------------------- transport
+                // Mirrors @matrix-org/widget-api's PostmessageTransport contract so the
+                // stock element-web host (ClientWidgetApi) accepts us unchanged:
+                //   host -> widget requests carry api:"toWidget";
+                //   we reply with {...request, response: data};
+                //   we initiate with api:"fromWidget" + requestId "widgetapi-<ts>-<n>".
+                var widgetId = null;
+                var started = false;
+                var pending = {};
+                var seq = 0;
+                var targetOrigin = "*";
+                try {
+                    targetOrigin = new URL(document.referrer || window.location.href).origin;
+                } catch (e) {
+                    targetOrigin = "*";
+                }
+
+                window.addEventListener("message", function (ev) {
+                    var msg = ev.data;
+                    if (!msg || typeof msg !== "object") return;
+                    if (!msg.action || !msg.requestId || !msg.widgetId) return;
+                    if (msg.response !== undefined) {
+                        var entry = pending[msg.requestId];
+                        if (!entry) return;
+                        delete pending[msg.requestId];
+                        clearTimeout(entry.timer);
+                        entry.resolve(msg.response);
+                        return;
+                    }
+                    if (msg.api !== "toWidget") return;
+                    if (!widgetId) widgetId = msg.widgetId;
+                    started = true;
+                    handleHostRequest(msg);
+                });
+
+                function reply(req, data) {
+                    var resp = {};
+                    for (var k in req) resp[k] = req[k];
+                    resp.response = data;
+                    window.parent.postMessage(resp, targetOrigin);
+                }
+
+                function send(action, data) {
+                    return new Promise(function (resolve, reject) {
+                        if (!started || !widgetId) {
+                            reject(new Error("Not ready or unknown widget ID"));
+                            return;
+                        }
+                        seq++;
+                        var requestId = "widgetapi-" + Date.now() + "-" + seq;
+                        var timer = setTimeout(function () {
+                            delete pending[requestId];
+                            reject(new Error("Timed out waiting for response to " + action));
+                        }, 10000);
+                        pending[requestId] = { resolve: resolve, reject: reject, timer: timer };
+                        window.parent.postMessage(
+                            {
+                                api: "fromWidget",
+                                widgetId: widgetId,
+                                requestId: requestId,
+                                action: action,
+                                data: data || {},
+                            },
+                            targetOrigin,
+                        );
+                    });
+                }
+
+                function handleHostRequest(req) {
+                    switch (req.action) {
+                        case "capabilities":
+                            // The one capability element's consent dialog asks the user to
+                            // allow once (remembered afterwards).
+                            reply(req, { capabilities: ["m.sticker"] });
+                            break;
+                        case "supported_api_versions":
+                            reply(req, { supported_versions: ["0"] });
+                            break;
+                        default:
+                            reply(req, {});
+                    }
+                }
+
+                // ---------------------------------------------------------------- status
+                var statusEl = document.getElementById("status");
+                var STATUS = {
+                    setup: "Sticker setup required \u2014 run: pnpm run stickers:enable",
+                    loading: "Loading sticker packs\u2026",
+                    empty: "No sticker packs yet \u2014 add some with: pnpm run stickers:import",
+                    rate: "Server rate limit hit \u2014 try again in a moment.",
+                    network: "Couldn't load stickers \u2014 check the connection.",
+                    sending: "Sending\u2026",
+                    sent: "Sent \u2713",
+                    sendfail: "Send failed \u2014 try again.",
+                    nomatch: "No stickers match your search.",
+                };
+                function setStatus(key) {
+                    statusEl.textContent = key ? STATUS[key] || key : "";
+                }
+
+                // ---------------------------------------------------------------- catalog
+                var packs = [];
+                var stickers = []; // flattened {sticker, packId, packName}
+                var activePack = "all";
+                var query = "";
+                var loadedPacks = 0;
+
+                function api(pathname) {
+                    var headers = {};
+                    if (token) headers.Authorization = "Bearer " + token;
+                    return fetch(hs + pathname, { headers: headers }).then(function (res) {
+                        if (res.status === 401 || res.status === 403) {
+                            var authErr = new Error("unauthorized");
+                            authErr.status = res.status;
+                            throw authErr;
+                        }
+                        if (res.status === 429) {
+                            var rateErr = new Error("rate limited");
+                            rateErr.status = 429;
+                            throw rateErr;
+                        }
+                        if (!res.ok) {
+                            var httpErr = new Error("HTTP " + res.status);
+                            httpErr.status = res.status;
+                            throw httpErr;
+                        }
+                        return res.json();
+                    });
+                }
+
+                function mxcParts(mxc) {
+                    var raw = String(mxc || "").replace(/^mxc:\/\//, "");
+                    var slash = raw.indexOf("/");
+                    if (slash < 1) return null;
+                    return [raw.slice(0, slash), raw.slice(slash + 1)];
+                }
+
+                function mediaUrl(kind, mxc) {
+                    var parts = mxcParts(mxc);
+                    if (!parts) return "";
+                    var url =
+                        hs +
+                        "/matrix/media/v3/" +
+                        kind +
+                        "/" +
+                        encodeURIComponent(parts[0]) +
+                        "/" +
+                        encodeURIComponent(parts[1]);
+                    if (kind === "thumbnail") {
+                        url += "?width=96&height=96&method=scale";
+                    }
+                    if (token) {
+                        url += (url.indexOf("?") >= 0 ? "&" : "?") + "access_token=" + encodeURIComponent(token);
+                    }
+                    return url;
+                }
+
+                function load() {
+                    if (!token) {
+                        setStatus("setup");
+                        return;
+                    }
+                    setStatus("loading");
+                    api("/_matrix/client/unstable/org.echoserver.stickers/packs")
+                        .then(function (data) {
+                            packs = data.packs || [];
+                            renderPacks();
+                            if (packs.length === 0) {
+                                setStatus("empty");
+                                return null;
+                            }
+                            // Load every pack detail sequentially (catalog reads are
+                            // cheap, but stay polite either way).
+                            var chain = Promise.resolve();
+                            packs.forEach(function (pack) {
+                                chain = chain.then(function () {
+                                    return api(
+                                        "/_matrix/client/unstable/org.echoserver.stickers/packs/" +
+                                            encodeURIComponent(pack.id),
+                                    )
+                                        .then(function (detail) {
+                                            (detail.pack.stickers || []).forEach(function (sticker) {
+                                                stickers.push({
+                                                    sticker: sticker,
+                                                    packId: pack.id,
+                                                    packName: pack.name,
+                                                });
+                                            });
+                                            loadedPacks++;
+                                            renderPacks();
+                                            renderGrid();
+                                        })
+                                        .catch(function (err) {
+                                            console.error("pack load failed", pack.id, err);
+                                        });
+                                });
+                            });
+                            return chain.then(function () {
+                                setStatus(stickers.length ? "" : "empty");
+                                renderGrid();
+                            });
+                        })
+                        .catch(function (err) {
+                            console.error("catalog load failed", err);
+                            if (err.status === 401) setStatus("setup");
+                            else if (err.status === 429) setStatus("rate");
+                            else setStatus("network");
+                        });
+                }
+
+                // ------------------------------------------------------------------- ui
+                var packsEl = document.getElementById("packs");
+                var gridEl = document.getElementById("grid");
+                var searchEl = document.getElementById("search");
+
+                function renderPacks() {
+                    packsEl.textContent = "";
+                    var entries = [{ id: "all", label: "All (" + stickers.length + ")" }];
+                    packs.forEach(function (pack) {
+                        entries.push({
+                            id: pack.id,
+                            label:
+                                pack.name +
+                                " (" +
+                                (loadedPacks > packs.indexOf(pack) ? pack.sticker_count : "\u2026") +
+                                ")",
+                        });
+                    });
+                    entries.forEach(function (entry) {
+                        var chip = document.createElement("button");
+                        chip.type = "button";
+                        chip.className = "chip" + (activePack === entry.id ? " active" : "");
+                        chip.textContent = entry.label;
+                        chip.addEventListener("click", function () {
+                            activePack = entry.id;
+                            renderPacks();
+                            renderGrid();
+                        });
+                        packsEl.appendChild(chip);
+                    });
+                }
+
+                function matches(entry) {
+                    if (activePack !== "all" && entry.packId !== activePack) return false;
+                    if (!query) return true;
+                    var haystack =
+                        (entry.sticker.name || "").toLowerCase() +
+                        " " +
+                        (entry.sticker.keywords || []).join(" ").toLowerCase();
+                    return haystack.indexOf(query) !== -1;
+                }
+
+                function renderGrid() {
+                    gridEl.textContent = "";
+                    var shown = 0;
+                    stickers.forEach(function (entry) {
+                        if (!matches(entry)) return;
+                        shown++;
+                        var btn = document.createElement("button");
+                        btn.type = "button";
+                        btn.className = "sticker";
+                        btn.title = entry.sticker.name || "Sticker";
+                        var img = document.createElement("img");
+                        img.loading = "lazy";
+                        img.alt = entry.sticker.name || "Sticker";
+                        img.src = mediaUrl("thumbnail", entry.sticker.mxc_url);
+                        btn.appendChild(img);
+                        btn.addEventListener("click", function () {
+                            sendSticker(entry.sticker);
+                        });
+                        gridEl.appendChild(btn);
+                    });
+                    if (shown === 0) {
+                        var empty = document.createElement("div");
+                        empty.id = "empty";
+                        empty.textContent = STATUS.nomatch;
+                        gridEl.appendChild(empty);
+                    }
+                }
+
+                searchEl.addEventListener("input", function () {
+                    query = searchEl.value.trim().toLowerCase();
+                    renderGrid();
+                });
+
+                // ------------------------------------------------------------------ send
+                function sendSticker(sticker) {
+                    var mxc = sticker.mxc_url;
+                    var displayName = sticker.name || "Sticker";
+                    setStatus("sending");
+                    fetch(mediaUrl("download", mxc))
+                        .then(function (res) {
+                            if (!res.ok) throw new Error("HTTP " + res.status);
+                            return res.blob();
+                        })
+                        .then(function (blob) {
+                            var info = {
+                                mimetype: blob.type || "image/webp",
+                                size: blob.size,
+                            };
+                            return createImageBitmap(blob)
+                                .then(function (bmp) {
+                                    info.w = bmp.width;
+                                    info.h = bmp.height;
+                                    if (bmp.close) bmp.close();
+                                    return info;
+                                })
+                                .catch(function () {
+                                    return info;
+                                })
+                                .then(function (ready) {
+                                    // element-web injectSticker() reads content.url (the
+                                    // raw mxc URI), content.info, and description||name
+                                    // as the message body.
+                                    return send("m.sticker", {
+                                        content: { url: mxc, info: ready },
+                                        name: displayName,
+                                        description: displayName,
+                                    });
+                                });
+                        })
+                        .then(function () {
+                            setStatus("sent");
+                            setTimeout(function () {
+                                setStatus("");
+                            }, 1500);
+                        })
+                        .catch(function (err) {
+                            console.error("sticker send failed", err);
+                            setStatus("sendfail");
+                        });
+                }
+
+                load();
+            })();
+        </script>
+    </body>
+</html>

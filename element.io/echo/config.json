@@ -23,7 +23,8 @@
     "setting_defaults": {
         "RustCrypto.staged_rollout_percent": 100,
         "audioNotificationsEnabled": false,
-        "notificationSound": false
+        "notificationSound": false,
+        "MessageComposerInput.showStickersButton": true
     },
     "features": {
         "feature_video_rooms": true,
