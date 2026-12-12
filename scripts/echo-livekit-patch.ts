@@ -3,7 +3,7 @@
  * Echo LiveKit patch: connects the element-web / element-call bundle to the
  * Echo server's LiveKit backend (Echo-server docs/livekit-client-integration.md).
  *
- * Four changes, applied to the extracted webapp bundle ("deploy" directory):
+ * Five changes, applied to the extracted webapp bundle ("deploy" directory):
  *
  *  1. Token endpoint — MatrixClient._unstable_getLivekitToken (5 copies):
  *     POST /_matrix/client/unstable/org.echoserver.livekit/token instead of the
@@ -27,6 +27,12 @@
  *
  *  4. Key size — RTCEncryptionManager.generateRandomKey() 16 → 32 bytes to
  *     match the doc's 32-byte room key.
+ *
+ *  5. Participant identity filter — mediaFor() filters LiveKit participants by
+ *     MSC4195 backendIdentities, which never match Echo's 32-char hex
+ *     identities, so the call screen renders nothing (no remote tiles, no
+ *     local preview). Accept /^[0-9a-f]{32}$/ identities as well — same fix
+ *     as Android's ElementCallAssetPatcher (echo commit 7da9dc78).
  *
  * Applied automatically by fetch-package.ts before webapp.asar is packed, or
  * standalone:
@@ -159,6 +165,29 @@ const HOST_KEY_SIZE_RULE: Rule = {
 };
 
 /**
+ * R7: accept Echo participant identities in the mediaFor filter. Echo's
+ * /livekit/token derives LiveKit identities as 32-char lowercase hex
+ * (derive_identity on the server), but stock Element Call filters participants
+ * against MSC4195 backendIdentities (base64url sha256) — so every member,
+ * including self, is filtered out, mediaFor returns null, and the call screen
+ * stays blank with no local preview. Mirrors Android's ElementCallAssetPatcher
+ * acceptEchoParticipantIdentities rule (echo commit 7da9dc78).
+ */
+const HOST_IDENTITY_FILTER_RULE: Rule = {
+    label: "identity-filter (host)",
+    pattern: /\.filter\(\(e\) => n\.includes\(e\.identity\)\)/g,
+    replace: `.filter((e) => n.includes(e.identity)||/^[0-9a-f]{32}$/.test(e.identity))`,
+    marker: `||/^[0-9a-f]{32}$/.test(e.identity)`,
+};
+
+const WIDGET_IDENTITY_FILTER_RULE: Rule = {
+    label: "identity-filter (widget)",
+    pattern: /\.filter\(e=>n\.includes\(e\.identity\)\)/g,
+    replace: `.filter(e=>n.includes(e.identity)||/^[0-9a-f]{32}$/.test(e.identity))`,
+    marker: `||/^[0-9a-f]{32}$/.test(e.identity)`,
+};
+
+/**
  * Every target file with the rules that apply to it. Paths are relative to the
  * deploy directory (chunk names are content-hashed, so an element-web update
  * that renames a chunk fails loudly below).
@@ -168,7 +197,13 @@ const TARGETS: Array<{ file: string; rules: Rule[] }> = [
     { file: "bundles/5c066073ac52321603a1/4885.js", rules: [TOKEN_ENDPOINT_RULE] },
     {
         file: "bundles/5c066073ac52321603a1/8546.js",
-        rules: [TOKEN_ENDPOINT_RULE, HOST_TRANSPORT_RULE, HOST_E2EE_GATE_RULE, HOST_KEY_SIZE_RULE],
+        rules: [
+            TOKEN_ENDPOINT_RULE,
+            HOST_TRANSPORT_RULE,
+            HOST_E2EE_GATE_RULE,
+            HOST_KEY_SIZE_RULE,
+            HOST_IDENTITY_FILTER_RULE,
+        ],
     },
     {
         file: "widgets/element-call/assets/IndexedDBWorker-BPz05kYz.js",
@@ -180,7 +215,7 @@ const TARGETS: Array<{ file: string; rules: Rule[] }> = [
     },
     {
         file: "widgets/element-call/assets/index-CqnG6OLe.js",
-        rules: [WIDGET_TRANSPORT_RULE, WIDGET_E2EE_GATE_RULE],
+        rules: [WIDGET_TRANSPORT_RULE, WIDGET_E2EE_GATE_RULE, WIDGET_IDENTITY_FILTER_RULE],
     },
 ];
 
