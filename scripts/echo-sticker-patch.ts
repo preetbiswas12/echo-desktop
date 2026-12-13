@@ -13,7 +13,12 @@ import fs from "node:fs";
 import path from "node:path";
 
 const SOURCE = path.join("public", "sticker-picker.html");
-const MARKERS = ["org.echoserver.stickers", "m.sticker"];
+const MARKERS = ["org.echoserver.stickers", "m.sticker", "/_matrix/client/v1/media/"];
+
+// The picker once built media URLs as "/matrix/media/v3/..." — missing the
+// leading underscore — so every thumbnail and download 404'd on the homeserver.
+// Refuse to ship that regression.
+const BROKEN_MEDIA_PATH = /(^|[^_])\/matrix\/media\//;
 
 export function patchStickerPicker(deployDir: string): void {
     if (!fs.existsSync(SOURCE)) {
@@ -24,6 +29,11 @@ export function patchStickerPicker(deployDir: string): void {
         if (!src.includes(marker)) {
             throw new Error(`echo-stickers: ${SOURCE} lost marker "${marker}" — update scripts/echo-sticker-patch.ts`);
         }
+    }
+    if (BROKEN_MEDIA_PATH.test(src)) {
+        throw new Error(
+            `echo-stickers: ${SOURCE} builds "/matrix/media/..." URLs (missing the leading underscore) — use "/_matrix/..."`,
+        );
     }
     const dest = path.join(deployDir, "sticker-picker.html");
     fs.writeFileSync(dest, src);

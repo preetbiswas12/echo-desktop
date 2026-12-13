@@ -141,7 +141,7 @@
                 // ---------------------------------------------------------------- config
                 var params = new URLSearchParams(window.location.search);
                 var token = params.get("access_token") || "";
-                var hs = params.get("homeserver") || "https://echo-server-a4ae.onrender.com";
+                var hs = (params.get("homeserver") || "https://echo-server-a4ae.onrender.com").replace(/\/+$/, "");
 
                 // --------------------------------------------------------------- transport
                 // Mirrors @matrix-org/widget-api's PostmessageTransport contract so the
