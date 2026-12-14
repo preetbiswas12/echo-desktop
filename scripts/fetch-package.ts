@@ -11,7 +11,6 @@ import riotDesktopPackageJson from "../package.json";
 import { setPackageVersion } from "./set-version.js";
 import { patchEchoBranding } from "./echo-brand-patch.js";
 import { patchEchoLiveKit } from "./echo-livekit-patch.js";
-import { patchStickerPicker } from "./echo-sticker-patch.js";
 
 const PUB_KEY_URL = "https://packages.riot.im/element-release-key.asc";
 const PACKAGE_URL_PREFIX = "https://github.com/element-hq/element-web/releases/download/";
@@ -243,10 +242,6 @@ async function main(): Promise<number | undefined> {
     // pin the LiveKit transport URL and force media E2EE. Runs on every fetch
     // so the integration survives bundle re-extractions.
     await patchEchoLiveKit(expectedDeployDir);
-
-    // Sticker picker page: drop at the deploy root so it ships in the asar at
-    // vector://vector/webapp/sticker-picker.html (hosted widget URL).
-    patchStickerPicker(expectedDeployDir);
 
     console.log("Pack " + expectedDeployDir + " -> " + ASAR_PATH);
     await asar.createPackage(expectedDeployDir, ASAR_PATH);
