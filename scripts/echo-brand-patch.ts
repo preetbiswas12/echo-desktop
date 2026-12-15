@@ -16,7 +16,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const ECHO_SERVER = "echo-server-a4ae.onrender.com";
+const ECHO_SERVER = "echo-server-jfgi.onrender.com";
 
 /**
  * Exact replacements for the English source strings (en_EN), keyed by their
@@ -278,6 +278,9 @@ function patchSampleConfig(deployDir: string): void {
     const before = src;
     src = src.split('"brand": "Element Call"').join('"brand": "Echo Call"');
     src = src.split('"brand": "Element"').join('"brand": "Echo"');
+    // Help URLs point at Element's help pages; blank them (the runtime config
+    // blanks them too, and the bundle patch nulls the hrefs).
+    src = src.replace(/"(help_url|help_encryption_url|help_key_storage_url)":\s*"[^"]*"/g, '"$1": ""');
     if (src !== before) {
         fs.writeFileSync(samplePath, src);
         console.log("echo-brand: config.sample.json — brand fields updated");
@@ -299,6 +302,12 @@ function patchSampleConfig(deployDir: string): void {
  *     literals via patterns that cannot hit code (`instanceof Element`,
  *     `e.Element = n`) or property keys (`"Element":`, `["Element"]`).
  *  3. A handful of exact literals elsewhere (logo alt text, config fallbacks).
+ *  4. Help-link anchors. Echo has no help pages, so the four hardcoded
+ *     `href: SdkConfig…get("help_…")` props (settings Help & About, the
+ *     encryption confirmation dialog, the key-storage panel) are nulled —
+ *     config also blanks the three help_* keys, but the render sites pass
+ *     the value straight to href with no empty check, so an empty string
+ *     would render a dead link; `href: null` renders an inert anchor.
  *     Intentionally NOT touched: `ELEMENT_BRAND` (functional constant),
  *     mobileguide.js app names (they link to the real Element app-store
  *     listings), and copyright/SPDX headers.
@@ -328,6 +337,12 @@ function patchBundleBranding(deployDir: string): void {
         ],
         ['brand: "Element"', 'brand: "Echo"'],
     ];
+    // Help-link hrefs nulled to inert anchors (rule 4) — see doc comment.
+    const helpHrefs: Array<[string, string]> = [
+        ['href: SdkConfig/* default */.A.get("help_url")', "href: null"],
+        ['href: SdkConfig/* default */.A.get("help_encryption_url")', "href: null"],
+        ['href: SdkConfig/* default */.A.get("help_key_storage_url")', "href: null"],
+    ];
     // Bare-brand patterns for element-call's embedded i18n (rule 2). Each is
     // anchored so it can only match inside a string literal: a leading/trailing
     // quote, never code. The lookahead skips property keys and index access.
@@ -343,6 +358,8 @@ function patchBundleBranding(deployDir: string): void {
     let markerSeen = false;
     let i18nReplaced = 0;
     let exactReplaced = 0;
+    let helpReplaced = 0;
+    let helpNullSeen = false;
     for (const file of jsFiles) {
         const src = fs.readFileSync(file, "utf8");
         let out = src;
@@ -377,6 +394,15 @@ function patchBundleBranding(deployDir: string): void {
                 out = out.split(from).join(to);
             }
         }
+        // Rule 4: null the help-link hrefs (see doc comment). Anchor-
+        // specific needles, so they cannot hit code; runs after rule 3.
+        for (const [from, to] of helpHrefs) {
+            if (out.includes(from)) {
+                helpReplaced += out.split(from).length - 1;
+                out = out.split(from).join(to);
+            }
+        }
+        if (out.includes("href: null")) helpNullSeen = true;
 
         if (out !== src) fs.writeFileSync(file, out);
     }
@@ -391,10 +417,15 @@ function patchBundleBranding(deployDir: string): void {
             "echo-brand: no bundle contains element-call i18n ((link_copied_toast|url_params)+join_button) — widget i18n layout changed; update scripts/echo-brand-patch.ts",
         );
     }
+    if (helpReplaced === 0 && !helpNullSeen) {
+        throw new Error(
+            "echo-brand: no bundle contains the help-link href props — help UI changed; update scripts/echo-brand-patch.ts",
+        );
+    }
     console.log(
         `echo-brand: bundles — 'Element Call' x${callReplaced}` +
             (callReplaced === 0 ? " (already patched)" : "") +
-            `, element-call i18n x${i18nReplaced}, exact literals x${exactReplaced}`,
+            `, element-call i18n x${i18nReplaced}, exact literals x${exactReplaced}, help links x${helpReplaced}`,
     );
 }
 

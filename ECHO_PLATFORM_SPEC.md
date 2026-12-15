@@ -14,7 +14,7 @@
 ```
 ┌──────────────┐   Matrix (E2EE)   ┌─────────────────────────────────────┐
 │ Echo clients │ ◄───────────────► │  echo-server (Conduit-next fork)    │
-│ android/web/ │                   │  https://echo-server-a4ae.onrender  │
+│ android/web/ │                   │  https://echo-server-jfgi.onrender   │
 │ desktop/ios  │                   │  Storage: Turso (libSQL) cloud DB   │
 └──────┬───────┘                   └──────────────────┬──────────────────┘
        │  push                                        │  push gateway
@@ -24,8 +24,8 @@
 └──────────────────┘
 ```
 
-- **Homeserver URL:** `https://echo-server-a4ae.onrender.com`
-- **User IDs:** `@<localpart>:echo-server-a4ae.onrender.com`
+- **Homeserver URL:** `https://echo-server-jfgi.onrender.com`
+- **User IDs:** `@<localpart>:echo-server-jfgi.onrender.com`
 - **Push transport:** [ntfy](https://ntfy.sh) topics over UnifiedPush (no FCM anywhere)
 - The homeserver is deployed on **Render (free tier)** — it sleeps after inactivity
   and takes tens of seconds to wake. Clients must tolerate slow first requests.

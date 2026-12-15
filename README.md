@@ -3,7 +3,7 @@
 A private-labeled desktop client for the **echo-server** homeserver, built as a
 rebranded fork of [element-hq/element-desktop](https://github.com/element-hq/element-desktop)
 (develop @ 1.12.13). All Element branding is replaced by **Echo**, the client is
-pinned to `https://echo-server-a4ae.onrender.com`, and the Electron shell gains
+pinned to `https://echo-server-jfgi.onrender.com`, and the Electron shell gains
 an operator shortcut suite for desktop-overlay use.
 
 See [`ECHO_DESKTOP.md`](ECHO_DESKTOP.md) for the full technical inventory of

@@ -10,7 +10,7 @@
 # overwrite the bundle's vector-icons and theme logos, plus echo-opengraph.png
 # 1200x630 for the social share image).
 #
-# macOS .icns is deferred (iconutil is macOS-only).
+# macOS uses build/icon.icon (electron-builder mac.icon / dmg badge) — no .icns needed.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/make-echo-icons.ps1
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing

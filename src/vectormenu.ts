@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { app, shell, Menu, type MenuItem, type MenuItemConstructorOptions } from "electron";
+import { app, Menu, type MenuItem, type MenuItemConstructorOptions } from "electron";
 
 import { _t } from "./language-helper.js";
 
@@ -120,20 +120,6 @@ export function buildMenuTemplate(): Menu {
                 {
                     role: "close",
                     label: _t("action|close"),
-                },
-            ],
-        },
-        {
-            label: _t("common|help"),
-            accelerator: "h",
-            role: "help",
-            submenu: [
-                {
-                    // XXX: vectorConfig won't have defaults applied to it so we need to duplicate them here
-                    label: _t("common|brand_help", { brand: global.vectorConfig?.brand || "Element" }),
-                    click(): void {
-                        void shell.openExternal(global.vectorConfig?.help_url || "https://element.io/help");
-                    },
                 },
             ],
         },
