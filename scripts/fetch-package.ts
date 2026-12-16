@@ -239,7 +239,7 @@ async function main(): Promise<number | undefined> {
     await patchEchoBranding(expectedDeployDir);
 
     // Echo LiveKit: point the bundle's LiveKit token mint at the Echo server,
-    // pin the LiveKit transport URL and force media E2EE. Runs on every fetch
+    // pin the LiveKit transport URL and disable media E2EE. Runs on every fetch
     // so the integration survives bundle re-extractions.
     await patchEchoLiveKit(expectedDeployDir);
 

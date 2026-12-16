@@ -3,7 +3,7 @@
  * Echo LiveKit patch: connects the element-web / element-call bundle to the
  * Echo server's LiveKit backend (Echo-server docs/livekit-client-integration.md).
  *
- * Five changes, applied to the extracted webapp bundle ("deploy" directory):
+ * Six changes, applied to the extracted webapp bundle ("deploy" directory):
  *
  *  1. Token endpoint — MatrixClient._unstable_getLivekitToken (5 copies):
  *     POST /_matrix/client/unstable/org.echoserver.livekit/token instead of the
@@ -19,11 +19,17 @@
  *     { type: "livekit", url: "wss://echo-6n67ludd.livekit.cloud" }, which the
  *     transport kind selector routes into the csApi (token) flow.
  *
- *  3. E2EE gate — force PER_PARTICIPANT in useRoomEncryptionSystem even for
- *     rooms without an m.room.encryption state event, so media E2EE is on for
- *     every Echo call (doc §4). The SHARED_KEY (password) branch is untouched.
- *     NOTE: calls with vanilla Element clients will not decrypt media — the
- *     Echo ecosystem is Echo-only.
+ *  3. E2EE gate — force NONE in useRoomEncryptionSystem, keeping media E2EE off
+ *     for every Echo call. Echo's /livekit/token mints LiveKit identities as
+ *     32-char lowercase hex (sha256(masterKey || room || userId)), but Element
+ *     Call indexes per-participant media keys under the MSC4195 base64 identity
+ *     (unpadded sha256(JSON.stringify([userId, memberId]))) — the two never
+ *     match, so every frame fails to decrypt (MissingKey) and no audio/video
+ *     ever reaches a tile. With the gate at NONE, `encryptMedia` is false, no
+ *     keys are exchanged, and media flows unencrypted at the application layer
+ *     (LiveKit still protects transport with DTLS-SRTP). The SHARED_KEY
+ *     (password) branch is untouched. See Android's ElementCallAssetPatcher
+ *     disableMediaEncryption rule for the matching fix.
  *
  *  4. Key size — RTCEncryptionManager.generateRandomKey() 16 → 32 bytes to
  *     match the doc's 32-byte room key.
@@ -33,6 +39,13 @@
  *     identities, so the call screen renders nothing (no remote tiles, no
  *     local preview). Accept /^[0-9a-f]{32}$/ identities as well — same fix
  *     as Android's ElementCallAssetPatcher (echo commit 7da9dc78).
+ *
+ *  6. Data-packet sender filter — data$ resolves the sender of LiveKit data
+ *     packets (reactions, hand raise, media state) against backendIdentities
+ *     and drops anything unmatched ("Dropping data from …: not a member"), so
+ *     with hex Echo identities every packet was discarded. Accept
+ *     /^[0-9a-f]{32}$/ senders here too — same fix as Android's
+ *     acceptEchoDataSenders rule.
  *
  * Applied automatically by fetch-package.ts before webapp.asar is packed, or
  * standalone:
@@ -111,24 +124,33 @@ const WIDGET_TRANSPORT_RULE: Rule = {
 };
 
 /**
- * R4/R5: force PER_PARTICIPANT in useRoomEncryptionSystem. Replaces only the
- * inner `hasEncryptionStateEvent() ? PER_PARTICIPANT : NONE` arm with a
- * constant, keeping the outer room-exists guard and the SHARED_KEY (password)
- * branch intact: `a ? (password ? SHARED : PER_PARTICIPANT) : NONE`.
+ * R4/R5: force NONE in useRoomEncryptionSystem. Replaces only the inner
+ * `hasEncryptionStateEvent() ? PER_PARTICIPANT : NONE` arm with a constant,
+ * keeping the outer room-exists guard and the SHARED_KEY (password)
+ * branch intact: `a ? (password ? SHARED : NONE) : NONE`.
+ *
+ * E2EE must stay OFF for Echo: the server mints 32-hex LiveKit identities while
+ * Element Call keys per-participant media under the MSC4195 base64 identity, so
+ * every frame fails to decrypt (MissingKey) and the call carries no audio/video.
+ *
+ * Markers require the new NONE state. A deploy dir patched by the previous
+ * (E2EE-ON) version contains PER_PARTICIPANT here, so its marker misses and
+ * applyRule throws "pattern drift" instead of silently skipping — delete the
+ * deploy dir and let fetch-package re-extract it.
  */
 const WIDGET_E2EE_GATE_RULE: Rule = {
     label: "e2ee-gate (widget)",
     pattern: /a\.hasEncryptionStateEvent\(\)\s*\?\s*\{\s*kind:qk\.PER_PARTICIPANT\s*\}\s*:\s*\{\s*kind:qk\.NONE\s*\}/g,
-    replace: `{kind:qk.PER_PARTICIPANT}`,
-    marker: `secret:i}:{kind:qk.PER_PARTICIPANT}`,
+    replace: `{kind:qk.NONE}`,
+    marker: `secret:i}:{kind:qk.NONE}`,
 };
 
 const HOST_E2EE_GATE_RULE: Rule = {
     label: "e2ee-gate (host)",
     pattern:
         /a\.hasEncryptionStateEvent\(\)\s*\?\s*\{\s*kind:\s*Mb\.PER_PARTICIPANT\s*\}\s*:\s*\{\s*kind:\s*Mb\.NONE\s*\}/g,
-    replace: `{ kind: Mb.PER_PARTICIPANT }`,
-    marker: `} : { kind: Mb.PER_PARTICIPANT }`,
+    replace: `{ kind: Mb.NONE }`,
+    marker: `secret: i\n\t} : { kind: Mb.NONE }`,
 };
 
 /**
@@ -188,6 +210,28 @@ const WIDGET_IDENTITY_FILTER_RULE: Rule = {
 };
 
 /**
+ * R8: accept Echo identities in the data-packet sender lookup. LiveKit data
+ * packets (reactions, hand raise, media state) carry the sender's LiveKit
+ * identity — 32 lowercase hex for Echo — which never appears in a member's
+ * MSC4195 backendIdentities, so every packet was dropped ("Dropping data from
+ * …: not a member"). The marker only matches a bare `.test(e)`, so it never
+ * collides with the `.test(e.identity)` introduced by the identity filter.
+ */
+const HOST_DATA_SENDER_RULE: Rule = {
+    label: "data-sender (host)",
+    pattern: /v\.value\.find\(\(t\) => t\.backendIdentities\.includes\(e\)\)/g,
+    replace: `v.value.find((t) => t.backendIdentities.includes(e) || /^[0-9a-f]{32}$/.test(e))`,
+    marker: `/^[0-9a-f]{32}$/.test(e)`,
+};
+
+const WIDGET_DATA_SENDER_RULE: Rule = {
+    label: "data-sender (widget)",
+    pattern: /v\.value\.find\(t=>t\.backendIdentities\.includes\(e\)\)/g,
+    replace: `v.value.find(t=>t.backendIdentities.includes(e)||/^[0-9a-f]{32}$/.test(e))`,
+    marker: `/^[0-9a-f]{32}$/.test(e)`,
+};
+
+/**
  * Every target file with the rules that apply to it. Paths are relative to the
  * deploy directory (chunk names are content-hashed, so an element-web update
  * that renames a chunk fails loudly below).
@@ -203,6 +247,7 @@ const TARGETS: Array<{ file: string; rules: Rule[] }> = [
             HOST_E2EE_GATE_RULE,
             HOST_KEY_SIZE_RULE,
             HOST_IDENTITY_FILTER_RULE,
+            HOST_DATA_SENDER_RULE,
         ],
     },
     {
@@ -215,7 +260,7 @@ const TARGETS: Array<{ file: string; rules: Rule[] }> = [
     },
     {
         file: "widgets/element-call/assets/index-CqnG6OLe.js",
-        rules: [WIDGET_TRANSPORT_RULE, WIDGET_E2EE_GATE_RULE, WIDGET_IDENTITY_FILTER_RULE],
+        rules: [WIDGET_TRANSPORT_RULE, WIDGET_E2EE_GATE_RULE, WIDGET_IDENTITY_FILTER_RULE, WIDGET_DATA_SENDER_RULE],
     },
 ];
 
