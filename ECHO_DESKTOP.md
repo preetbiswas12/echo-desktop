@@ -78,15 +78,23 @@ against a deploy dir) rewires it to the Echo server per the
   `livekit_service_url` into the csApi (token) flow — the openID flow would
   need a LiveKit OpenID exchange echo-server does not have.
 - **Media E2EE** — `useRoomEncryptionSystem` (host + widget copies) is forced
-  to `PER_PARTICIPANT` even for rooms without an `m.room.encryption` state
-  event, so every Echo call encrypts media end-to-end (doc §4: keys travel as
-  Olm-encrypted `io.element.call.encryption_keys` to-device events, and the
-  E2EE worker's key provider is set before connect). The shared-password
-  (SHARED_KEY) branch is untouched. **Echo-only**: a call with a vanilla
-  Element client (which keeps its `NONE` gate) will not decrypt media.
+  to `NONE` for every Echo call (doc §4): echo-server mints 32-hex LiveKit
+  identities while Element Call binds per-participant keys to the MSC4195
+  base64 identity, so encrypted media could never decrypt (`MissingKey`) and
+  the call showed no audio/video. With the gate at `NONE`, `encryptMedia` is
+  false, no keys are exchanged, and media flows unencrypted at the app layer
+  (LiveKit still protects transport with DTLS-SRTP). The shared-password
+  (SHARED_KEY) branch is untouched — it keys off a fixed `shared` slot with
+  no identity binding, so it would work if ever used.
 - **Key size** — `RTCEncryptionManager.generateRandomKey()` raised 16 → 32
   bytes to match the doc's 32-byte room key (both peers run this build, so
   the sizes always agree).
+- **Identity acceptance** — the remote-participant filter
+  (`backendIdentities.includes(identity)`) and the data-packet sender filter
+  additionally accept 32-lowercase-hex identities, Echo's minted format.
+  Without this, every Echo participant is reported as "LiveKit participant
+  missing" (blank call screen, no tiles) and every data packet (reactions,
+  hand raise, media state) is dropped as "not a member".
 
 The widget used for calls is the **bundled** one (`widgets/element-call/`):
 the config's `element_call.url` (`https://call.element.io`) is never read by
