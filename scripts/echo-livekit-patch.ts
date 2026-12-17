@@ -232,6 +232,19 @@ const WIDGET_DATA_SENDER_RULE: Rule = {
 };
 
 /**
+ * Echo: the stock header hides the voice call button when the room has a managed-hybrid
+ * widget, which is true for Echo rooms — so audio-only calls are unreachable. Force the
+ * managed-hybrid condition off; the later group/legacy/voip guards still apply.
+ */
+const VOICE_BUTTON_RULE: Rule = {
+    label: "voice-button (host)",
+    pattern:
+        /let hideVoiceCallButton = \(0,_widgets_ManagedHybrid__WEBPACK_IMPORTED_MODULE_17__\/\* \.isManagedHybridWidgetEnabled \*\/ \.dq\)\(room\) \|\|/g,
+    replace: `let hideVoiceCallButton = false ||`,
+    marker: `showVoiceCallButton: !hideVoiceCallButton`,
+};
+
+/**
  * Every target file with the rules that apply to it. Paths are relative to the
  * deploy directory (chunk names are content-hashed, so an element-web update
  * that renames a chunk fails loudly below).
@@ -239,6 +252,7 @@ const WIDGET_DATA_SENDER_RULE: Rule = {
 const TARGETS: Array<{ file: string; rules: Rule[] }> = [
     { file: "bundles/5c066073ac52321603a1/3299.js", rules: [TOKEN_ENDPOINT_RULE] },
     { file: "bundles/5c066073ac52321603a1/4885.js", rules: [TOKEN_ENDPOINT_RULE] },
+    { file: "bundles/5c066073ac52321603a1/6781.js", rules: [VOICE_BUTTON_RULE] },
     {
         file: "bundles/5c066073ac52321603a1/8546.js",
         rules: [
